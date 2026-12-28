@@ -4,7 +4,8 @@ const $ = (s,el=document)=>el.querySelector(s);
 const $$ = (s,el=document)=>[...el.querySelectorAll(s)];
 let lang='en';try{lang=localStorage.getItem('770-language')==='he'?'he':'en'}catch{}
 const t=(en,he)=>lang==='he'?he:en;
-const state={type:'',stage:'',budget:'',timeline:'',idea:'',name:'',email:''};
+const EMAILJS_CONFIG={serviceId:'service_4mwaij8',templateId:'template_sllqg1i',publicKey:'w1xBABhuNeVSLWuDm'};
+const state={type:'',stage:'idea',budget:'discuss',timeline:'flexible',idea:'',name:'',email:''};
 let step=0,opener=null,sending=false;
 const form=$('#brief-form');
 const escape=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -56,25 +57,27 @@ function radios(key){return '<div class="choice-grid">'+choices[key].map(c=>`<la
 function select(key,title){return `<label class="field">${title}<select name="${key}">${choices[key].map(c=>`<option value="${c[0]}" ${state[key]===c[0]?'selected':''}>${escape(t(c[1],c[2]))}</option>`).join('')}</select></label>`}
 function brief(){return t('New project enquiry — 770labs','פנייה חדשה לפרויקט — 770labs')+'\n\n'+t('Name: ','שם: ')+state.name+'\n'+t('Email: ','אימייל: ')+state.email+'\n'+t('Project: ','סוג פרויקט: ')+label('type')+'\n'+t('Stage: ','שלב נוכחי: ')+label('stage')+'\n'+t('Budget: ','תקציב משוער: ')+label('budget')+'\n'+t('Timeline: ','לוח זמנים: ')+label('timeline')+'\n\n'+state.idea}
 async function sendBriefEmail(){
-  try{
-    await fetch('https://formsubmit.co/ajax/770labs@gmail.com',{
-      method:'POST',
-      headers:{'Content-Type':'application/json','Accept':'application/json'},
-      body:JSON.stringify({
-        _subject:t(`New project enquiry — 770labs (${state.name})`,`פנייה חדשה מהאתר — 770labs (${state.name})`),
-        _template:'table',
-        _captcha:'false',
-        name:state.name,
+  const res=await fetch('https://api.emailjs.com/api/v1.0/email/send',{
+    method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({
+      service_id:EMAILJS_CONFIG.serviceId,
+      template_id:EMAILJS_CONFIG.templateId,
+      user_id:EMAILJS_CONFIG.publicKey,
+      template_params:{
+        from_name:state.name,
+        reply_to:state.email,
         email:state.email,
-        _replyto:state.email,
-        project:label('type'),
-        stage:label('stage'),
+        project_type:label('type'),
+        project_stage:label('stage'),
         budget:label('budget'),
         timeline:label('timeline'),
-        message:state.idea
-      })
-    });
-  }catch{}
+        message:state.idea,
+        language:lang==='he'?'עברית':'English'
+      }
+    })
+  });
+  if(!res.ok)throw new Error('EmailJS delivery failed');
 }
 function renderStep(){
   const title=[
@@ -90,12 +93,16 @@ function renderStep(){
   $('#next-step').disabled=sending;
   $('#next-step').textContent=sending?t('Sending...','שולח...'):(step===2?t('Send ↗','שלח ↖'):t('Continue ↗','המשך ↖'));
   $('#next-step').hidden=step===3;
+  $('.form-actions').hidden=step===3;
   $('#form-error').textContent='';
   let html=`<h3 tabindex="-1">${title[step]}</h3>`;
   if(step===0)html+=`<p class="form-hint">${t('Pick the direction that feels right.','בחרו את הכיוון שהכי מתאים לכם כרגע.')}</p>${radios('type')}<label class="field">${t('Where are you now?','באיזה שלב אתם נמצאים?')}<select name="stage">${choices.stage.map(c=>`<option value="${c[0]}" ${state.stage===c[0]?'selected':''}>${t(c[1],c[2])}</option>`).join('')}</select></label>`;
   if(step===1)html+=`<p class="form-hint">${t('A few lines are enough to get started.','כמה משפטים קצרים יספיקו כדי שנבין את התמונה.')}</p><label class="field">${t('The idea or challenge *','ספרו לנו על הרעיון או המטרה *')}<textarea name="idea" required minlength="10" maxlength="1500" placeholder="${t('What would you love to create, and who is it for?','מה תרצו לבנות, למי זה מיועד ומה חשוב לכם להשיג?')}">${escape(state.idea)}</textarea></label>${select('budget',t('Estimated budget (ILS)','תקציב משוער (ש״ח)'))}${select('timeline',t('Ideal timing','מתי תרצו להתחיל?'))}`;
   if(step===2)html+=`<p class="form-hint">${t('Fill in your details and press Send.','מלאו את הפרטים שלכם ולחצו על שלח.')}</p><label class="field">${t('Your name *','השם שלכם *')}<input name="name" autocomplete="name" required maxlength="100" value="${escape(state.name)}"></label><label class="field">${t('Email address *','כתובת אימייל *')}<input type="email" name="email" autocomplete="email" dir="ltr" required maxlength="150" value="${escape(state.email)}"></label>`;
-  if(step===3)html+=`<div class="sent-box"><span class="sent-icon">✓</span><span>${t('We received your details and will get back to you soon.','קיבלנו את הפרטים שלכם במייל ונחזור אליכם בהקדם.')}</span></div><div class="review">${escape(brief())}</div><div class="send-options"><button type="button" class="pill primary" id="done-close">${t('Close','סגירה')}</button></div>`;
+  if(step===3){
+    const waUrl='https://wa.me/972538203770?text='+encodeURIComponent(brief());
+    html+=`<div class="sent-box" role="status" aria-live="polite"><span class="sent-icon">✓</span><div><div>${t('Message received!','ההודעה שלך התקבלה בהצלחה!')}</div><div style="font-weight:400;font-size:12.5px;margin-top:2px">${t('We received your details at 770labs@gmail.com and will get back to you soon.','הפרטים נשלחו אלינו למייל (770labs@gmail.com) ונחזור אליכם בהקדם.')}</div></div></div><table class="review-table"><tr><th>${t('Name','שם')}</th><td>${escape(state.name)}</td></tr><tr><th>${t('Email','אימייל')}</th><td dir="ltr">${escape(state.email)}</td></tr><tr><th>${t('Project','פרויקט')}</th><td>${escape(label('type'))} · ${escape(label('stage'))}</td></tr><tr><th>${t('Budget & Timing','תקציב וזמן')}</th><td>${escape(label('budget'))} · ${escape(label('timeline'))}</td></tr><tr><th>${t('Details','פרטים')}</th><td>${escape(state.idea)}</td></tr></table><div class="send-options"><a class="pill primary" href="${waUrl}" target="_blank" rel="noopener noreferrer">${t('Continue on WhatsApp ↗','להמשך שיחה בוואטסאפ ↖')}</a><button type="button" class="pill" style="border:1px solid #b9c2a9" id="done-close">${t('Close','סגירה')}</button></div>`;
+  }
   $('#form-step').innerHTML=html;
   $('#done-close')?.addEventListener('click',()=>$('#project-dialog').close());
 }
@@ -109,14 +116,21 @@ form.addEventListener('submit',async e=>{
   if(step===1&&state.idea.trim().length<10){$('#form-error').textContent=t('Tell us a little more (at least 10 characters).','כתבו לנו עוד כמה מילים (לפחות 10 תווים).');return}
   if(step===2){
     if(!state.name.trim()){$('#form-error').textContent=t('Please enter your name.','אנא הזינו את שמכם.');return}
-    if(!state.email.trim()||!state.email.includes('@')){$('#form-error').textContent=t('Please enter a valid email address.','אנא הזינו כתובת אימייל תקינה.');return}
+    if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(state.email.trim())){$('#form-error').textContent=t('Please enter a valid email address.','אנא הזינו כתובת אימייל תקינה.');return}
     sending=true;
     renderStep();
-    await sendBriefEmail();
-    sending=false;
-    step=3;
-    renderStep();
-    $('#form-step h3').focus();
+    try{
+      await sendBriefEmail();
+      sending=false;
+      step=3;
+      renderStep();
+      $('#form-step h3').focus();
+    }catch{
+      sending=false;
+      renderStep();
+      const waFallback='https://wa.me/972538203770?text='+encodeURIComponent(brief());
+      $('#form-error').innerHTML=escape(t('Could not send email right now — ','לא הצלחנו לשלוח כרגע — '))+`<a href="${waFallback}" target="_blank" rel="noopener noreferrer" style="text-decoration:underline">${escape(t('send via WhatsApp instead ↗','שלחו לנו בלחיצה בוואטסאפ ↖'))}</a>`;
+    }
     return;
   }
   if(step<2){
